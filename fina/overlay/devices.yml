@@ -5,6 +5,7 @@ keep_kernels: ['6.12', '6.18']
 defaults:
   fina_bbr3: false
   bore: false
+  sultan_rcu_kernfs: false
   fgetpriority: false
   net_extra: false
   vpnhide: false
@@ -29,6 +30,7 @@ devices:
     bbr3: false             # 원본 BBRv3 대신 아래 fina_bbr3 사용
     fina_bbr3: true
     bore: true
+    sultan_rcu_kernfs: true # opt 묶음 중 BORE 와 겹치지 않는 두 가지만
     fgetpriority: true
     net_extra: true
     vpnhide: true

@@ -54,6 +54,7 @@ defaults:
   afdo: false
   ktimestamp: ''
   fina_clang: ''
+  sultan_rcu_kernfs: false
 kmi_defaults:
   android16-6.12:
     lto: none
@@ -146,6 +147,7 @@ devices:
     bbr3: false
     fina_bbr3: true
     bore: true
+    sultan_rcu_kernfs: true
     fgetpriority: true
     net_extra: true
     vpnhide: true

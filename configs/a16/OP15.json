@@ -30,6 +30,7 @@
   "adios": true,
   "fina_bbr3": false,
   "bore": false,
+  "sultan_rcu_kernfs": false,
   "fgetpriority": false,
   "net_extra": false,
   "vpnhide": false,

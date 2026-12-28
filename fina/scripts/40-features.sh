@@ -173,6 +173,22 @@ bore() {
   note "BORE 스케줄러: 부팅부터 켜짐 (/proc/sys/kernel/sched_bore)"
 }
 
+sultan_rcu_kernfs() {
+  # 원본 opt 묶음의 Sultan 패치 중 RCU / kernfs 만. fair 는 BORE 와 겹치고 schedutil 은 6.12.69 에 맞지 않는다.
+  on OP_OPT && { echo "opt 묶음에서 이미 적용됨"; return 0; }
+  cd "$COMMON_KERNEL_FOLDER"
+  local n p
+  for n in rcu_unbound kernfs_stackbuf; do
+    p="$KERNEL_PATCHES_FOLDER/common/${n}_${KERNEL_VER}.patch"
+    if [ -f "$p" ] && patch -p1 --forward --dry-run -s -f < "$p" >/dev/null 2>&1; then
+      patch -p1 --forward --no-backup-if-mismatch -f < "$p"
+      note "Sultan $n"
+    else
+      warn_skip "Sultan $n" "이 트리에 맞지 않음"
+    fi
+  done
+}
+
 lsm_count() {
   # 커널은 켜진 LSM 개수만큼만 자리를 만든다. BBG 가 이 목록에 없어 한 자리가 모자라고,
   # 맨 뒤의 bpf LSM 이 밀려나 초기화되지 않는다 ("builtin: out of LSM static calls!?").
@@ -195,6 +211,7 @@ PY
 
 run() { on "$1" || return 0; echo "::group::[FINA] $2"; ( "$2" ); echo "::endgroup::"; }
 run OP_BBG          lsm_count
+run OP_SULTAN_RCU_KERNFS sultan_rcu_kernfs
 run OP_FINA_BBR3    bbr3
 run OP_FGETPRIORITY fgetpriority
 run OP_NET_EXTRA    net_extra
