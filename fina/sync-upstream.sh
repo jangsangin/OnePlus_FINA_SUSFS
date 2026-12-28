@@ -10,7 +10,7 @@ SRC="${1:-origin/main}"
 python3 -c 'import yaml' 2>/dev/null || { echo "PyYAML 필요: pip install pyyaml"; exit 1; }
 [ "$SRC" != origin/main ] || git fetch origin main
 if git merge-base --is-ancestor "$SRC" HEAD; then echo "이미 최신입니다."; exit 0; fi
-git merge --no-ff --no-commit "$SRC" || true
+git merge --no-ff --no-commit "$SRC" >/dev/null || true
 
 DATA=(configs manifests devices.yml .github/canary-models.txt)
 git checkout "$SRC" -- "${DATA[@]}"
