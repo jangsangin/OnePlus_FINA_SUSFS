@@ -1,0 +1,46 @@
+# 원본 devices.yml 위에 덧씌우는 내용. fina/prune.py 가 합쳐서 devices.yml 과 configs/ 를 만든다.
+keep_kernels: ['6.12', '6.18']
+
+# 추가 기능은 기본으로 꺼 두고 OP15-6.12.69 에서만 켠다
+defaults:
+  fina_bbr3: false
+  bore: false
+  fgetpriority: false
+  net_extra: false
+  vpnhide: false
+  usb_arsenal: false
+  rekernel: false
+  awl: false
+  exec_gate: false
+  afdo: false
+  ktimestamp: ''
+  fina_clang: ''
+
+devices:
+- model: OP15-6.12.69
+  soc: canoe
+  branch: wild/sm8850
+  manifest: oneplus_15_6.12.69_gki_w.xml
+  android_version: android16
+  kernel_version: '6.12'
+  os_version: A16
+  overrides:
+    opt: false              # cos-badgeall 에서 부팅 확인된 구성과 동일하게 끔
+    bbr3: false             # 원본 BBRv3 대신 아래 fina_bbr3 사용
+    fina_bbr3: true
+    bore: true
+    fgetpriority: true
+    net_extra: true
+    vpnhide: true
+    usb_arsenal: true
+    rekernel: true
+    awl: true
+    exec_gate: true
+    afdo: true
+    blacklist_modules: oplus_secure_guard_new
+    uname: 6-g5fd39602326e-ab16372235-4k
+    ktimestamp: Thu Sep 17 08:57:15 UTC 2026
+    fina_clang: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/5e4b54aee3d36418fdcd9b2e3e86eca62a30f36c/clang-r584948.tar.gz
+
+canary:
+- android16-6.12.69 OP15-6.12.69 A16

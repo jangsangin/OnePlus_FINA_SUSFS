@@ -17,28 +17,17 @@ on:
         required: true
         type: choice
         options:
-          - A14+15+16+17
-          - A14+15+16
-          - CANARY
-          - A16+17
-          - A15+16
-          - A14+15
-          - A17
-          - A16
-          - A15
-          - A14
-          - android17-6.18
+          - OP15-6.12.69
           - android16-6.12
-          - android15-6.6
-          - android14-6.1
-          - android13-5.15
-          - android12-5.10
-        default: A14+15+16+17
+          - android17-6.18
+          - A16+17
+          - CANARY
+        default: OP15-6.12.69
       ksu_options:
-        description: 'Enter KernelSU build json'
+        description: 'root 종류 json. FINASU hash: release = 최신 릴리스, master = 최신 개발본, 또는 태그/커밋 (KSUN, KSU 도 가능)'
         required: true
         type: string
-        default: '[{"type":"ksun","hash":"dev"}]'
+        default: '[{"type":"FINASU","hash":"release"}]'
       optimize_level:
         description: "Compiler optimization level"
         required: true
@@ -68,29 +57,13 @@ on:
         description: 'Custom kernel build timestamp for uname -a (e.g. "Tue Feb 10 10:01:02 UTC 2026"). Leave empty for current time.'
         type: string
         default: ''
-      android12-5_10_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android12-5.10'
-        type: string
-        default: ''
-      android13-5_15_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android13-5.15'
-        type: string
-        default: ''
-      android14-6_1_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android14-6.1'
-        type: string
-        default: ''
-      android15-6_6_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android15-6.6'
-        type: string
-        default: ''
       android16-6_12_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android16-6.12'
+        description: 'SUSFS android16-6.12: 비워두면 최신 해시 자동 사용 (고정할 때만 해시/브랜치 입력)'
         type: string
         default: ''
 
       android17-6_18_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android17-6.18'
+        description: 'SUSFS android17-6.18: 비워두면 최신 해시 자동 사용 (고정할 때만 해시/브랜치 입력)'
         type: string
         default: ''
 
@@ -102,10 +75,6 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       device_count: ${{ steps.set-matrix.outputs.count }}
       active_gki_keys: ${{ steps.set-matrix.outputs.active_gki_keys }}
-      susfs_hash_android12_5_10: ${{ steps.set-matrix.outputs.susfs_hash_android12_5_10 }}
-      susfs_hash_android13_5_15: ${{ steps.set-matrix.outputs.susfs_hash_android13_5_15 }}
-      susfs_hash_android14_6_1:  ${{ steps.set-matrix.outputs.susfs_hash_android14_6_1 }}
-      susfs_hash_android15_6_6:  ${{ steps.set-matrix.outputs.susfs_hash_android15_6_6 }}
       susfs_hash_android16_6_12: ${{ steps.set-matrix.outputs.susfs_hash_android16_6_12 }}
       susfs_hash_android17_6_18: ${{ steps.set-matrix.outputs.susfs_hash_android17_6_18 }}
       ksu_resolved_hash:    ${{ steps.set-matrix.outputs.ksu_resolved_hash }}
@@ -137,7 +106,7 @@ jobs:
             echo "::error::op_model=CANARY cannot be combined with make_release (canary builds every kernel version once and never releases). Re-dispatch with make_release=false."
             exit 1
           fi
-          if ! ksu_options_normalized=$(echo "$ksu_options_raw" | jq -c 'map(if .type then .type |= ascii_upcase | if .hash == null then if .type == "KSUN" then .hash = "dev" elif .type == "KSU" then .hash = "main" else .hash end else . end else error("No type found") end)' 2>&1); then
+          if ! ksu_options_normalized=$(echo "$ksu_options_raw" | jq -c 'map(if .type then .type |= ascii_upcase | if .hash == null then if .type == "KSUN" then .hash = "dev" elif .type == "KSU" then .hash = "main" elif .type == "FINASU" then .hash = "release" else .hash end else . end else error("No type found") end)' 2>&1); then
             echo "::error::ksu_options validation failed: $ksu_options_normalized"
             exit 1
           fi
@@ -188,42 +157,19 @@ jobs:
           PYEOF
               jq_filter="."
               ;;
-            A14+15+16)
-              jq_filter="map(select(.os_version == \"A14\" or .os_version == \"A15\" or .os_version == \"A16\"))"
-              ;;
-            A14+15+16+17)
-              jq_filter="map(select(.os_version == \"A14\" or .os_version == \"A15\" or .os_version == \"A16\" or .os_version == \"A17\"))"
-              ;;
-            A15+16)
-              jq_filter="map(select(.os_version == \"A15\" or .os_version == \"A16\"))"
-              ;;
             A16+17)
               jq_filter="map(select(.os_version == \"A16\" or .os_version == \"A17\"))"
               ;;
-            A14+15)
-              jq_filter="map(select(.os_version == \"A14\" or .os_version == \"A15\"))"
-              ;;
-            A16)
-              jq_filter="map(select(.os_version == \"A16\"))"
-              ;;
-            A17)
-              jq_filter="map(select(.os_version == \"A17\"))"
-              ;;
-            A15)
-              jq_filter="map(select(.os_version == \"A15\"))"
-              ;;
-            A14)
-              jq_filter="map(select(.os_version == \"A14\"))"
+            OP*)
+              jq_filter="map(select(.model == \"$input\"))"
               ;;
             android*-*.*)
               # Extract android version and kernel version
               IFS='-' read -r av kv <<< "$input"
               
-              # Build android*-* only for A15, A16 and A17
-              jq_filter="map(select(.os_version == \"A15\" or .os_version == \"A16\" or .os_version == \"A17\")) | map(select(.android_version == \"$av\" and .kernel_version == \"$kv\"))"
+              jq_filter="map(select(.android_version == \"$av\" and .kernel_version == \"$kv\"))"
               
               echo "ℹ️  Android-Kernel filter applied: $av-$kv"
-              echo "   Restricted to: A15, A16 and A17 only"
               ;;
             *)
               echo "::warning::Unknown input '$input'. Using empty filter."
@@ -274,6 +220,14 @@ jobs:
           if [ "$ksu_type" == "KSUN" ]; then
             KSU_REPO_OWNER="KernelSU-Next"
             KSU_REPO_NAME="KernelSU-Next"
+          elif [ "$ksu_type" == "FINASU" ]; then
+            KSU_REPO_OWNER="LyraVoid"
+            KSU_REPO_NAME="FinaSU"
+            if [ "$ksu_ref" = "release" ]; then
+              ksu_ref="$(gh api "repos/$KSU_REPO_OWNER/$KSU_REPO_NAME/releases/latest" --jq .tag_name)" || ksu_ref=""
+              [ -n "$ksu_ref" ] || { echo "::error::FinaSU 최신 릴리스를 읽지 못했습니다. hash 에 master 나 태그를 넣어 다시 실행하세요."; exit 1; }
+              echo "FinaSU release → $ksu_ref"
+            fi
           else
             KSU_REPO_OWNER="tiann"
             KSU_REPO_NAME="KernelSU"
@@ -297,8 +251,7 @@ jobs:
           echo "Resolving $ksu_type hash ($ksu_ref)..."
           
           until [ $RETRY_COUNT -ge $MAX_RETRIES ]; do
-            RESULT=$(gh api graphql -f query="$QUERY" -f owner="$KSU_REPO_OWNER" -f name="$KSU_REPO_NAME" -f headRef="$HEAD_REF" -f tagRef="$TAG_REF" -f objRef="$ksu_ref" 2>/dev/null)
-            EXIT_CODE=$?
+            RESULT=$(gh api graphql -f query="$QUERY" -f owner="$KSU_REPO_OWNER" -f name="$KSU_REPO_NAME" -f headRef="$HEAD_REF" -f tagRef="$TAG_REF" -f objRef="$ksu_ref" 2>/dev/null) && EXIT_CODE=0 || EXIT_CODE=$?
             
             if [ $EXIT_CODE -eq 0 ] && [ ! -z "$RESULT" ]; then
               echo "  ✅ API Success"
@@ -317,6 +270,12 @@ jobs:
           
           resolved_sha=$(echo "$RESULT" | jq -r '.data.repository | (.hb.t.o // .ht.t.o // .ho.o // "unknown")')
           
+          # annotated tag 는 위 GraphQL 에서 커밋으로 풀리지 않으므로 REST 로 한 번 더 확인
+          if [ "$resolved_sha" == "unknown" ]; then
+            resolved_sha="$(gh api "repos/$KSU_REPO_OWNER/$KSU_REPO_NAME/commits/$ksu_ref" --jq .sha 2>/dev/null || true)"
+            [[ "$resolved_sha" =~ ^[0-9a-f]{40}$ ]] || resolved_sha="unknown"
+          fi
+
           if [ "$resolved_sha" == "unknown" ]; then
             echo "::error::Ref/Hash '$ksu_ref' does not exist in $KSU_REPO_OWNER/$KSU_REPO_NAME"
             exit 1
@@ -355,19 +314,11 @@ jobs:
           GITLAB_PROJECT_PATH="simonpunk/susfs4ksu"
           
           declare -A default_branches=(
-            ["android12-5.10"]="gki-android12-5.10"
-            ["android13-5.15"]="gki-android13-5.15"
-            ["android14-6.1"]="gki-android14-6.1"
-            ["android15-6.6"]="gki-android15-6.6"
             ["android16-6.12"]="gki-android16-6.12"
             ["android17-6.18"]="gki-android17-6.18"
           )
           
           declare -A user_inputs=(
-            ["android12-5.10"]="${{ inputs.android12-5_10_susfs_branch_or_commit }}"
-            ["android13-5.15"]="${{ inputs.android13-5_15_susfs_branch_or_commit }}"
-            ["android14-6.1"]="${{ inputs.android14-6_1_susfs_branch_or_commit }}"
-            ["android15-6.6"]="${{ inputs.android15-6_6_susfs_branch_or_commit }}"
             ["android16-6.12"]="${{ inputs.android16-6_12_susfs_branch_or_commit }}"
             ["android17-6.18"]="${{ inputs.android17-6_18_susfs_branch_or_commit }}"
           )
@@ -403,8 +354,7 @@ jobs:
             resolved=""
             
             until [ $RETRY_COUNT -ge $MAX_RETRIES ]; do
-              RESPONSE=$(curl -s --fail -G "https://gitlab.com/api/graphql" --data-urlencode "query=$GL_QUERY")
-              EXIT_CODE=$?
+              RESPONSE=$(curl -s --fail -G "https://gitlab.com/api/graphql" --data-urlencode "query=$GL_QUERY") && EXIT_CODE=0 || EXIT_CODE=$?
               
               if [ $EXIT_CODE -eq 0 ] && [ -n "$RESPONSE" ]; then
                 resolved=$(echo "$RESPONSE" | jq -r '.data.project.repository.ch.sha // empty')
@@ -426,6 +376,16 @@ jobs:
               sleep $RETRY_DELAY
             done
             
+            # GitLab API 가 막혔을 때: git 으로 브랜치 최신 해시를 직접 읽는다
+            if [ -z "$resolved" ]; then
+              if [[ "$user_val" =~ ^[0-9a-f]{40}$ ]]; then
+                resolved="$user_val"
+              else
+                resolved=$(timeout 60 git ls-remote "$SUSFS_REPO" "refs/heads/$user_val" 2>/dev/null | awk 'NR==1 {print $1}' || true)
+              fi
+              [ -z "$resolved" ] || echo "  ✅ $key: git 으로 해시 확인 → $resolved"
+            fi
+
             # Final Validation — SUSFS hash
             if [ -z "$resolved" ] || [ "$resolved" = "null" ]; then
               echo "::error::Could not resolve SUSFS ref '$user_val' for $key on GitLab."
@@ -447,10 +407,6 @@ jobs:
           echo "active_gki_keys=$active_gki_keys_csv" >> "$GITHUB_OUTPUT"
           
           # Write hash to GITHUB_OUTPUT
-          echo "susfs_hash_android12_5_10=${susfs_hashes[android12-5.10]:-unknown}" >> "$GITHUB_OUTPUT"
-          echo "susfs_hash_android13_5_15=${susfs_hashes[android13-5.15]:-unknown}" >> "$GITHUB_OUTPUT"
-          echo "susfs_hash_android14_6_1=${susfs_hashes[android14-6.1]:-unknown}"   >> "$GITHUB_OUTPUT"
-          echo "susfs_hash_android15_6_6=${susfs_hashes[android15-6.6]:-unknown}"   >> "$GITHUB_OUTPUT"
           echo "susfs_hash_android16_6_12=${susfs_hashes[android16-6.12]:-unknown}" >> "$GITHUB_OUTPUT"
           echo "susfs_hash_android17_6_18=${susfs_hashes[android17-6.18]:-unknown}" >> "$GITHUB_OUTPUT"
           
@@ -484,17 +440,9 @@ jobs:
           
           # Inject susfs_resolved_hash into each device in the matrix
           susfs_hashes_json=$(jq -n \
-            --arg a12 "${susfs_hashes[android12-5.10]:-unknown}" \
-            --arg a13 "${susfs_hashes[android13-5.15]:-unknown}" \
-            --arg a14 "${susfs_hashes[android14-6.1]:-unknown}" \
-            --arg a15 "${susfs_hashes[android15-6.6]:-unknown}" \
             --arg a16 "${susfs_hashes[android16-6.12]:-unknown}" \
             --arg a17 "${susfs_hashes[android17-6.18]:-unknown}" \
             '{
-              "android12-5.10": $a12,
-              "android13-5.15": $a13,
-              "android14-6.1":  $a14,
-              "android15-6.6":  $a15,
               "android16-6.12": $a16,
               "android17-6.18": $a17
             }')
@@ -538,7 +486,7 @@ jobs:
           ksu_ref="${{ fromJSON(steps.set-matrix.outputs.ksu_options_normalized)[0].hash }}"
           
           ksu_display=""
-          if [ "$ksu_type" = "KSUN" ] || [ "$ksu_type" = "KSU" ]; then
+          if [ "$ksu_type" = "KSUN" ] || [ "$ksu_type" = "KSU" ] || [ "$ksu_type" = "FINASU" ]; then
             if [[ "$ksu_ref" =~ ^[0-9a-f]{40}$ ]]; then
               ksu_display+="📌 \`$ksu_type\`, \`$ksu_ref\`"
             else
@@ -581,19 +529,11 @@ jobs:
           
           # Display SUSFS config for each kernel version
           declare -A susfs_inputs=(
-            ["android12-5.10"]="${{ inputs.android12-5_10_susfs_branch_or_commit }}"
-            ["android13-5.15"]="${{ inputs.android13-5_15_susfs_branch_or_commit }}"
-            ["android14-6.1"]="${{ inputs.android14-6_1_susfs_branch_or_commit }}"
-            ["android15-6.6"]="${{ inputs.android15-6_6_susfs_branch_or_commit }}"
             ["android16-6.12"]="${{ inputs.android16-6_12_susfs_branch_or_commit }}"
             ["android17-6.18"]="${{ inputs.android17-6_18_susfs_branch_or_commit }}"
           )
           
           declare -A step_hashes=(
-            ["android12-5.10"]="${{ steps.set-matrix.outputs.susfs_hash_android12_5_10 }}"
-            ["android13-5.15"]="${{ steps.set-matrix.outputs.susfs_hash_android13_5_15 }}"
-            ["android14-6.1"]="${{ steps.set-matrix.outputs.susfs_hash_android14_6_1 }}"
-            ["android15-6.6"]="${{ steps.set-matrix.outputs.susfs_hash_android15_6_6 }}"
             ["android16-6.12"]="${{ steps.set-matrix.outputs.susfs_hash_android16_6_12 }}"
             ["android17-6.18"]="${{ steps.set-matrix.outputs.susfs_hash_android17_6_18 }}"
           )
@@ -620,12 +560,6 @@ jobs:
           
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "> **💡 Note:** Hashes are resolved at run time via API calls before builds start." >> $GITHUB_STEP_SUMMARY
-          
-          # Add A restriction note for android-kernel filters
-          if [[ "${{ inputs.op_model }}" == android*-*.* ]]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "> **⚠️ Android-Kernel Filter:** Only A15, A16 and A17 devices will be built for \`${{ inputs.op_model }}\`" >> $GITHUB_STEP_SUMMARY
-          fi
 
   mirror_toolchain:
     needs: set-op-model
@@ -688,10 +622,6 @@ jobs:
         env:
           KERNEL_PATCHES_SHA: ${{ needs.set-op-model.outputs.kernel_patches_resolved_hash }}
           ACTIVE_GKI_KEYS: ${{ needs.set-op-model.outputs.active_gki_keys }}
-          SUSFS_HASH_ANDROID12_5_10: ${{ needs.set-op-model.outputs.susfs_hash_android12_5_10 }}
-          SUSFS_HASH_ANDROID13_5_15: ${{ needs.set-op-model.outputs.susfs_hash_android13_5_15 }}
-          SUSFS_HASH_ANDROID14_6_1: ${{ needs.set-op-model.outputs.susfs_hash_android14_6_1 }}
-          SUSFS_HASH_ANDROID15_6_6: ${{ needs.set-op-model.outputs.susfs_hash_android15_6_6 }}
           SUSFS_HASH_ANDROID16_6_12: ${{ needs.set-op-model.outputs.susfs_hash_android16_6_12 }}
           SUSFS_HASH_ANDROID17_6_18: ${{ needs.set-op-model.outputs.susfs_hash_android17_6_18 }}
           KSU_OPTIONS_NORMALIZED: ${{ needs.set-op-model.outputs.ksu_options_normalized }}
@@ -733,10 +663,6 @@ jobs:
           
           # --- SUSFS snapshots: one per active KMI branch/hash ---
           declare -A SUSFS_HASHES=(
-            ["android12-5.10"]="$SUSFS_HASH_ANDROID12_5_10"
-            ["android13-5.15"]="$SUSFS_HASH_ANDROID13_5_15"
-            ["android14-6.1"]="$SUSFS_HASH_ANDROID14_6_1"
-            ["android15-6.6"]="$SUSFS_HASH_ANDROID15_6_6"
             ["android16-6.12"]="$SUSFS_HASH_ANDROID16_6_12"
             ["android17-6.18"]="$SUSFS_HASH_ANDROID17_6_18"
           )
@@ -791,50 +717,6 @@ jobs:
         with:
           name: kernel-patches-${{ needs.set-op-model.outputs.kernel_patches_resolved_hash }}.tar.gz
           path: artifacts/kernel-patches-${{ needs.set-op-model.outputs.kernel_patches_resolved_hash }}.tar.gz
-          archive: false
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload SUSFS android12-5.10 snapshot
-        if: ${{ contains(needs.set-op-model.outputs.active_gki_keys, 'android12-5.10') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: susfs-android12-5.10-${{ needs.set-op-model.outputs.susfs_hash_android12_5_10 }}.tar.gz
-          path: artifacts/susfs-android12-5.10-${{ needs.set-op-model.outputs.susfs_hash_android12_5_10 }}.tar.gz
-          archive: false
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload SUSFS android13-5.15 snapshot
-        if: ${{ contains(needs.set-op-model.outputs.active_gki_keys, 'android13-5.15') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: susfs-android13-5.15-${{ needs.set-op-model.outputs.susfs_hash_android13_5_15 }}.tar.gz
-          path: artifacts/susfs-android13-5.15-${{ needs.set-op-model.outputs.susfs_hash_android13_5_15 }}.tar.gz
-          archive: false
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload SUSFS android14-6.1 snapshot
-        if: ${{ contains(needs.set-op-model.outputs.active_gki_keys, 'android14-6.1') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: susfs-android14-6.1-${{ needs.set-op-model.outputs.susfs_hash_android14_6_1 }}.tar.gz
-          path: artifacts/susfs-android14-6.1-${{ needs.set-op-model.outputs.susfs_hash_android14_6_1 }}.tar.gz
-          archive: false
-          compression-level: 0
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload SUSFS android15-6.6 snapshot
-        if: ${{ contains(needs.set-op-model.outputs.active_gki_keys, 'android15-6.6') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: susfs-android15-6.6-${{ needs.set-op-model.outputs.susfs_hash_android15_6_6 }}.tar.gz
-          path: artifacts/susfs-android15-6.6-${{ needs.set-op-model.outputs.susfs_hash_android15_6_6 }}.tar.gz
           archive: false
           compression-level: 0
           retention-days: 7
@@ -1295,7 +1177,7 @@ jobs:
       REPO_NAME: ${{ github.event.repository.name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SUSFS_BASE_VERSION: ${{ needs.set-op-model.outputs.susfs_base_version }}
-      RELEASE_NAME: '*TEST BUILD* OnePlus Kernels With KernelSU Next & SUSFS ${{ needs.set-op-model.outputs.susfs_base_version }} *TEST BUILD*'
+      RELEASE_NAME: '*TEST BUILD* OnePlus Kernels With ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type }} & SUSFS ${{ needs.set-op-model.outputs.susfs_base_version }} *TEST BUILD*'
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v7
@@ -1348,6 +1230,13 @@ jobs:
           commit-hash: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
           github-token: ${{ env.GH_TOKEN }}
 
+      - name: Download FinaSU Manager
+        if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type  == 'FINASU' }}
+        env:
+          KSU_SHA: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
+          OUT_DIR: ./downloaded-artifacts
+        run: bash fina/scripts/70-manager.sh
+
       - name: 📝 Generate Device List and Final Release Notes
         id: generate-notes
         run: |
@@ -1393,11 +1282,8 @@ jobs:
           
           # Hash map for GKI version
           declare -A susfs_map=(
-            ["android12-5.10"]="${{ needs.set-op-model.outputs.susfs_hash_android12_5_10 }}"
-            ["android13-5.15"]="${{ needs.set-op-model.outputs.susfs_hash_android13_5_15 }}"
-            ["android14-6.1"]="${{ needs.set-op-model.outputs.susfs_hash_android14_6_1 }}"
-            ["android15-6.6"]="${{ needs.set-op-model.outputs.susfs_hash_android15_6_6 }}"
             ["android16-6.12"]="${{ needs.set-op-model.outputs.susfs_hash_android16_6_12 }}"
+            ["android17-6.18"]="${{ needs.set-op-model.outputs.susfs_hash_android17_6_18 }}"
           )
           
           # List of GKI versions present in this run
@@ -1405,7 +1291,7 @@ jobs:
             <<< "${{ needs.set-op-model.outputs.active_gki_keys }}"
           
           cat << EOF > release_notes.md
-          # 🎯 OnePlus Kernels with KernelSU Next & SUSFS $SUSFS_BASE_VERSION
+          # 🎯 OnePlus Kernels with $ksu_type & SUSFS $SUSFS_BASE_VERSION
           
           > **Build Date:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')  
           > **Build ID:** \`${{ github.run_id }}\`  
@@ -1433,7 +1319,7 @@ jobs:
             feature_flags=$(jq -r --arg MODEL "$model" --arg ORIG_MODEL "$possible_orig_model" --arg OS "$os_ver" '
               ([ .[] | select(.model == $ORIG_MODEL and .os_version == $OS) ][0]) //
               ([ .[] | select(.model == $MODEL      and .os_version == $OS) ][0]) |
-              "\(.hmbird // false)\t\(.susfs // false)\t\(.bbr // false)\t\(.bbr3 // false)\t\(.bbg // false)\t\(.ttl // false)\t\(.ip_set // false)\t\(.unicode // false)\t\(.ds // false)\t\(.ntsync // false)\t\(.sdp900ma // false)\t\(.plc // false)\t\(.usbadb_gate // false)\t\(.adios // false)"
+              "\(.hmbird // false)\t\(.susfs // false)\t\(.bbr // false)\t\(.bbr3 // false)\t\(.bbg // false)\t\(.ttl // false)\t\(.ip_set // false)\t\(.unicode // false)\t\(.ds // false)\t\(.ntsync // false)\t\(.sdp900ma // false)\t\(.plc // false)\t\(.usbadb_gate // false)\t\(.adios // false)\t\(.fina_bbr3 // false)\t\(.bore // false)\t\(.vpnhide // false)"
             ' <<< "$JSON_BUILD_DATA")
             
             features=()
@@ -1442,7 +1328,7 @@ jobs:
               echo "Warning: No JSON entry found for model: $model" >&2
               features_str="N/A"
             else
-              IFS=$'\t' read -r hmbird susfs bbr bbr3 bbg ttl ip_set unicode ds ntsync sdp900ma plc usbadb_gate adios <<< "$feature_flags"
+              IFS=$'\t' read -r hmbird susfs bbr bbr3 bbg ttl ip_set unicode ds ntsync sdp900ma plc usbadb_gate adios fina_bbr3 bore vpnhide <<< "$feature_flags"
               
               # Build features string based on boolean values
               [[ "$hmbird" == "true" ]] && features+=("🐦 HMBIRD")
@@ -1459,6 +1345,9 @@ jobs:
               [[ "$plc" == "true" ]] && features+=("🔌 Oplus PLC Support")
               [[ "$usbadb_gate" == "true" ]] && features+=("♆♆ USB-ADB Gate")
               [[ "$adios" == "true" ]] && features+=("🧭 ADIOS I/O Scheduler")
+              [[ "$fina_bbr3" == "true" ]] && features+=("🚀 BBRv3")
+              [[ "$bore" == "true" ]] && features+=("🧠 BORE")
+              [[ "$vpnhide" == "true" ]] && features+=("🫥 VPN Hide")
               
               total=${#features[@]}
               if [ $total -eq 0 ]; then
@@ -1534,6 +1423,11 @@ jobs:
           | **KernelSU Branch** | \`$ksu_display\` |
           | **KernelSU Version** | \`$ksu_ver_global\` |
           EOF
+          elif [ "$ksu_type" == "FINASU" ]; then
+            cat << EOF >> release_notes.md
+          | **FinaSU Branch** | \`$ksu_display\` |
+          | **FinaSU Version** | \`$ksu_ver_global\` |
+          EOF
           else
             cat << EOF >> release_notes.md
           | **Unknown KernelSU Fork Branch** | \`\` |
@@ -1569,6 +1463,10 @@ jobs:
           elif [ "$ksu_type" == "KSU" ]; then
             cat << EOF >> release_notes.md
           - **KernelSU** - Kernel-level root solution
+          EOF
+          elif [ "$ksu_type" == "FINASU" ]; then
+            cat << EOF >> release_notes.md
+          - **FinaSU** - Kernel-level root solution
           EOF
           fi
           cat << EOF >> release_notes.md
@@ -1637,6 +1535,11 @@ jobs:
           - **KernelSU Manager**  
             → [GitHub Release](https://github.com/tiann/KernelSU/releases)
           EOF
+          elif [ "$ksu_type" == "FINASU" ]; then
+            cat << EOF >> release_notes.md
+          - **FinaSU Manager**  
+            → [GitHub Release](https://github.com/LyraVoid/FinaSU/releases)
+          EOF
           fi
           cat << EOF >> release_notes.md
           ### Community Managers
@@ -1668,8 +1571,8 @@ jobs:
               c. **KSU GKI**: if you are 100% sure you already flashed stock init_boot/boot/vendor_boot, no action is needed; otherwise, follow the same steps as KSU LKM.
               d. **APatch**: remove /data/adb contents to avoid leftover root conflicts **after flashing the AnyKernel3 ZIP**.
           3. Flash the ZIP to the active slot using Kernel Flasher.
-          4. Install the KernelSU-Next Manager APK, same version as mentioned in the AnyKernel3 ZIP name.
-          5. Open the KernelSU-Next app.
+          4. Install the matching manager APK, same version as mentioned in the AnyKernel3 ZIP name.
+          5. Open the manager app.
           6. Reboot the device if you performed any cleanup in step 2.
           
           ---

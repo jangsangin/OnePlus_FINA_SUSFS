@@ -13,6 +13,7 @@ inputs:
     options:
       - KSUN
       - KSU
+      - FINASU
   ksu_branch_or_hash:
     description: 'KSU branch or commit hash (empty = auto-detect by ksu_type)'
     required: false
@@ -519,6 +520,11 @@ runs:
         echo "   User: $BUILD_USER"
         echo "   Host: $BUILD_HOST"
         echo "::endgroup::"
+
+    - name: "[FINA] Fetch config-pinned clang"
+      if: ${{ env.OP_FINA_CLANG != '' }}
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/action-source/fina/scripts/10-clang.sh"
 
     - name: Check or Detect Clang
       shell: bash
@@ -1178,9 +1184,21 @@ runs:
         echo "✅ KernelSU added (commit: ${KSU_COMMIT_SHA:0:8})"
         echo "::endgroup::"
 
+    - name: "[FINA] Add FinaSU"
+      if: ${{ inputs.ksu_type == 'FINASU' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+      run: bash "$GITHUB_WORKSPACE/action-source/fina/scripts/20-finasu.sh" "${{ inputs.ksu_branch_or_hash }}"
+
+    - name: "[FINA] Apply SUSFS for FinaSU"
+      if: ${{ inputs.ksu_type == 'FINASU' && env.OP_SUSFS == 'true' }}
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/action-source/fina/scripts/30-susfs.sh"
+
     - name: Apply SUSFS Patches
       shell: bash
-      if: ${{ env.OP_SUSFS == 'true' }}
+      if: ${{ env.OP_SUSFS == 'true' && inputs.ksu_type != 'FINASU' }}
       run: |
         set -euo pipefail
         echo "::group::Apply SUSFS patches"
@@ -1657,7 +1675,7 @@ runs:
         cd "$COMMON_KERNEL_FOLDER"
 
         chmod +x "$KERNEL_PATCHES_FOLDER/common/usbadb-gate/patches/apply.sh"
-        "$KERNEL_PATCHES_FOLDER/common/usbadb-gate/patches/apply.sh" "$COMMON_KERNEL_FOLDER" "$KSUN_FOLDER"
+        "$KERNEL_PATCHES_FOLDER/common/usbadb-gate/patches/apply.sh" "$COMMON_KERNEL_FOLDER" "${{ inputs.ksu_type == 'FINASU' && env.KSU_FOLDER || env.KSUN_FOLDER }}"
 
         "$COMMON_KERNEL_FOLDER/scripts/config" --file "$COMMON_KERNEL_FOLDER/arch/arm64/configs/gki_defconfig" -e USBADB_GATE
 
@@ -2137,6 +2155,10 @@ runs:
         echo "✅ ADIOS I/O Scheduler applied"
         echo "::endgroup::"
 
+    - name: "[FINA] Extra features from cos-badgeall"
+      shell: bash
+      run: bash "$GITHUB_WORKSPACE/action-source/fina/scripts/40-features.sh"
+
     - name: Add Build based configs
       shell: bash
       run: |
@@ -2346,6 +2368,9 @@ runs:
         if [ -n "${{ inputs.build_timestamp }}" ]; then
           export KBUILD_BUILD_TIMESTAMP="${{ inputs.build_timestamp }}"
           echo "📅 Using custom build timestamp: $KBUILD_BUILD_TIMESTAMP"
+        elif [ -n "${OP_KTIMESTAMP:-}" ]; then
+          export KBUILD_BUILD_TIMESTAMP="$OP_KTIMESTAMP"
+          echo "📅 Using config ktimestamp: $KBUILD_BUILD_TIMESTAMP"
         else
           export KBUILD_BUILD_TIMESTAMP="$KERNEL_BUILD_DATE"
           echo "📅 Using current UTC build timestamp: $KBUILD_BUILD_TIMESTAMP"
@@ -2358,6 +2383,7 @@ runs:
         echo "👤 Build user: $KBUILD_BUILD_USER"
         echo "🖥️  Build host: $KBUILD_BUILD_HOST"
         
+        export PATH="$CLANG_BIN_PATH:$PATH"
         export CC="ccache clang"
         export CXX="ccache clang++"
         export HOSTCC="ccache clang"
@@ -2432,7 +2458,9 @@ runs:
         fi
 
         
+        source "$GITHUB_WORKSPACE/action-source/fina/scripts/50-build-env.sh"
         make LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" O="$OUT" olddefconfig
+        bash "$GITHUB_WORKSPACE/action-source/fina/scripts/60-check-config.sh" "$OUT/.config"
         
         KCFLAGS="$KCFLAGS -Wno-error -pipe ${KCFLAGS_EXTRA}"
         KCPPFLAGS="$KCPPFLAGS -DCONFIG_OPTIMIZE_INLINING"
@@ -2893,7 +2921,7 @@ runs:
             if [ "${{ inputs.ksu_type }}" = "KSUN" ]; then
               echo "| **KSUN Commit** | [\`${KSU_SHA:0:8}\`](https://github.com/KernelSU-Next/KernelSU-Next/commit/$KSU_SHA) |"
             else
-              echo "| **KSU Commit** | [\`${KSU_SHA:0:8}\`](https://github.com/tiann/KernelSU/commit/$KSU_SHA) |"
+              echo "| **KSU Commit** | [\`${KSU_SHA:0:8}\`](https://github.com/${{ inputs.ksu_type == 'FINASU' && 'LyraVoid/FinaSU' || 'tiann/KernelSU' }}/commit/$KSU_SHA) |"
             fi
           else
             echo "| **KSU Commit** | unknown |"
