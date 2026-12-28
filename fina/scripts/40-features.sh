@@ -173,7 +173,28 @@ bore() {
   note "BORE 스케줄러: 부팅부터 켜짐 (/proc/sys/kernel/sched_bore)"
 }
 
+lsm_count() {
+  # 커널은 켜진 LSM 개수만큼만 자리를 만든다. BBG 가 이 목록에 없어 한 자리가 모자라고,
+  # 맨 뒤의 bpf LSM 이 밀려나 초기화되지 않는다 ("builtin: out of LSM static calls!?").
+  local h="$COMMON_KERNEL_FOLDER/include/linux/lsm_count.h"
+  [ -f "$h" ] || { echo "lsm_count.h 없음: 필요 없음"; return 0; }
+  grep -q CONFIG_BBG "$h" && { echo "이미 반영됨"; return 0; }
+  python3 -I - "$h" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = "/*\n *  There is a trailing comma"
+b = "#define MAX_LSM_COUNT\t\t\t\\\n\tCOUNT_LSMS(\t\t\t\\\n"
+assert s.count(a) == 1 and s.count(b) == 1, "lsm_count.h 구조가 바뀌었습니다"
+s = s.replace(a, "#if IS_ENABLED(CONFIG_BBG)\n#define BBG_ENABLED 1,\n#else\n#define BBG_ENABLED\n#endif\n\n" + a)
+s = s.replace(b, b + "\t\tBBG_ENABLED\t\t\\\n")
+open(p, "w").write(s)
+PY
+  note "LSM 개수에 BBG 반영 (bpf LSM 누락 수정)"
+}
+
 run() { on "$1" || return 0; echo "::group::[FINA] $2"; ( "$2" ); echo "::endgroup::"; }
+run OP_BBG          lsm_count
 run OP_FINA_BBR3    bbr3
 run OP_FGETPRIORITY fgetpriority
 run OP_NET_EXTRA    net_extra

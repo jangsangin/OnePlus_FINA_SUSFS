@@ -20,15 +20,10 @@ BASE="$(git -C KernelSU merge-base HEAD refs/remotes/origin/master 2>/dev/null |
 VER=$((30000 + $(git -C KernelSU rev-list --count "$BASE")))
 echo "FinaSU $SHA → 버전 $VER"
 
-# 매니저의 "커널 빌드" 표시 끝부분을 @HEAD 대신 고정 이름으로
-if ! grep -q '^# CI: pin KSU_VERSION_BRANCH' "$K/Kbuild"; then
-  {
-    echo ''
-    echo '# CI: pin KSU_VERSION_BRANCH'
-    echo "KSU_VERSION_BRANCH := ${FINASU_LABEL:-leSeraphim}"
-    echo 'KSU_VERSION_FULL := v$(if $(KSU_VERSION_TAG),$(KSU_VERSION_TAG),unknown)-$(KSU_VERSION_SHA)@$(KSU_VERSION_BRANCH)'
-  } >> "$K/Kbuild"
-fi
+# 매니저의 "커널 빌드" 표시 끝부분을 @HEAD 대신 고정 이름으로.
+# Kbuild 는 이 값을 정한 직후 ccflags 에 넣으므로 파일 끝에 덧붙이면 반영되지 않는다. 원래 줄을 바꾼다.
+sed -i -E "s|^KSU_VERSION_BRANCH := .*|KSU_VERSION_BRANCH := ${FINASU_LABEL:-leSeraphim}|" "$K/Kbuild"
+grep -q "^KSU_VERSION_BRANCH := ${FINASU_LABEL:-leSeraphim}\$" "$K/Kbuild" || echo "::warning::FinaSU 버전 이름표를 바꾸지 못했습니다 (Kbuild 구조 변경)"
 # include/uapi 는 kernel/ 밖을 가리키는 심볼릭 링크라 실제 폴더로 바꾼다
 if [ -L "$K/include/uapi" ]; then
   real="$(readlink -f "$K/include/uapi")"; rm "$K/include/uapi"; cp -a "$real" "$K/include/uapi"
