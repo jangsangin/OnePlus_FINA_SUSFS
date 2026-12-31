@@ -10,6 +10,13 @@
 # Layering for config fields (later layers win):
 #   defaults -> kmi_defaults[<android>-<kernel>] -> branch_defaults[<branch>]
 #     -> device blacklist_profile -> device overrides
+##
+# opt: a boolean (all optimisation groups on/off) or an object with
+# per-group booleans, e.g.  opt: {fair: false, kernfs_stackbuf: false}
+# Valid subkeys: lib, vm, net, fs, cpufreq, misc, silence, schedutil,
+# fair, force_schedutil, rcu_unbound, kernfs_stackbuf. Objects
+# deep-merge over lower layers
+# (missing subkeys inherit); a uniform result is emitted as true/false.
 #
 # Emergency hand-edit of a generated JSON still builds fine (CI reads JSON),
 # but the next generation overwrites it. After such an edit, resync this file
@@ -44,6 +51,7 @@ defaults:
   blacklist_profile: common
   fina_bbr3: false
   bore: false
+  sultan_rcu_kernfs: false
   fgetpriority: false
   net_extra: false
   vpnhide: false
@@ -54,7 +62,6 @@ defaults:
   afdo: false
   ktimestamp: ''
   fina_clang: ''
-  sultan_rcu_kernfs: false
 kmi_defaults:
   android16-6.12:
     lto: none
@@ -62,6 +69,19 @@ kmi_defaults:
     rust_compiler: kernel_platform/prebuilts/rust/linux-x86/1.82.0/bin
     rust_build: true
     disk_cleanup: true
+    opt:
+      lib: true
+      vm: true
+      net: true
+      fs: true
+      cpufreq: true
+      misc: true
+      silence: true
+      schedutil: true
+      fair: false
+      force_schedutil: true
+      rcu_unbound: true
+      kernfs_stackbuf: true
     bbr3: false
   android17-6.18:
     lto: none
@@ -73,12 +93,12 @@ kmi_defaults:
     bbr3: false
 branch_defaults:
   wild/sm8845:
-    blacklist_profile: canoe-hawi
+    blacklist_profile: canoe
   wild/sm8850:
-    blacklist_profile: canoe-hawi
+    blacklist_profile: canoe
 blacklist_profiles:
   common: kernelsu,oplus_security_guard,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,oplus_secure_harden,oplus_security_keventupload,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qcom_iommu_debug,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug
-  canoe-hawi: kernelsu,oplus_security_guard,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,oplus_secure_harden,oplus_security_keventupload,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug
+  canoe: kernelsu,oplus_security_guard,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,oplus_secure_harden,oplus_security_keventupload,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_qmi,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug
 devices:
 - model: OP-ACE-6-ULTRA
   soc: dimensity9500
@@ -181,4 +201,5 @@ devices:
   android_version: android17
   kernel_version: '6.18'
   os_version: A17
-  blacklist_profile: canoe-hawi
+  overrides:
+    blacklist_modules: kernelsu,oplus_security_guard,oplus_qr_scan,oplus_score,oplus_vip_task,oplus_dns_cache,oplus_network_linkpower_module,oplus_data_module,oplus_secure_harden,oplus_security_keventupload,oplus_secure_guard_new,oplus_secure_guard,coresight_tpda,coresight_tgu,coresight_trace_noc,coresight_cti,coresight_dummy,coresight_remote_etm,coresight_tpdm,coresight_uetm,coresight_stm,coresight_tmc_sec,f_fs_ipc_log,qti_battery_debug,rdbg,stm_heartbeat,stm_p_ost,stm_core,stm_ftrace,stm_console,spmi_pmic_arb_debug

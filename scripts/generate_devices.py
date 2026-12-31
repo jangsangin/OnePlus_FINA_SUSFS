@@ -49,7 +49,7 @@ SCHEMA = {
     "disk_cleanup": {"type": "bool"},
     "hmbird": {"type": "bool"},
     "susfs": {"type": "bool"},
-    "opt": {"type": "bool"},
+    "opt": {"type": "optgroup"},
     "ds": {"type": "bool"},
     "bbg": {"type": "bool"},
     "bbr": {"type": "bool"},
@@ -85,6 +85,31 @@ CONFIGURED_FIELDS = [n for n, sp in SCHEMA.items()
                      if not sp.get("identity") and sp.get("type") != "blacklist"]
 BOOL_FIELDS = {n for n, sp in SCHEMA.items() if sp.get("type") == "bool"}
 
+# opt (type "optgroup"): optimisation patch groups in the workflow OP_OPT
+# step, each independently toggleable. A plain bool at any layer means
+# "all groups on/off"; an object deep-merges over lower layers per subkey.
+# Uniform results collapse back to a bool in generated JSON, so devices
+# that never use the object form keep "opt": true/false unchanged.
+# Groups are listed in first-appearance order in the OP_OPT step; patches
+# are grouped by category there and applied in OPT_FIELDS order (Sultan
+# groups last, as before). Within a group the original relative order is
+# kept: the cpufreq patches share drivers/cpufreq/cpufreq.c, so their
+# order matters; every other patch touches a file no other patch touches.
+OPT_FIELDS = [
+    "lib",              # optimized_mem_operations, memcmp, clear_page, int_sqrt ...
+    "vm",               # cache pressure, wakeup/gc/freeze timeouts, wakelocks, hot buddy
+    "net",              # force_tcp_nodelay, increase_sk_mem_packets
+    "fs",               # f2fs congestion/fsync blocks, ext4 commit age
+    "cpufreq",          # min-freq scaling limits, cpu scan order, s2idle, unlikely-wrap
+    "misc",             # reduce_pci_pme_wakeups (leftovers)
+    "silence",          # silence_*_logspam
+    "schedutil",        # Sultan schedutil
+    "fair",             # Sultan fair (+ PELT)
+    "force_schedutil",  # cpufreq force-schedutil
+    "rcu_unbound",      # Sultan RCU unbound workqueues
+    "kernfs_stackbuf",  # Sultan kernfs on-stack write buffer
+]
+
 HEADER = """\
 # devices.yml - SINGLE SOURCE OF TRUTH for device configs (configs/*.json).
 #
@@ -98,6 +123,13 @@ HEADER = """\
 # Layering for config fields (later layers win):
 #   defaults -> kmi_defaults[<android>-<kernel>] -> branch_defaults[<branch>]
 #     -> device blacklist_profile -> device overrides
+##
+# opt: a boolean (all optimisation groups on/off) or an object with
+# per-group booleans, e.g.  opt: {fair: false, kernfs_stackbuf: false}
+# Valid subkeys: lib, vm, net, fs, cpufreq, misc, silence, schedutil,
+# fair, force_schedutil, rcu_unbound, kernfs_stackbuf. Objects
+# deep-merge over lower layers
+# (missing subkeys inherit); a uniform result is emitted as true/false.
 #
 # Emergency hand-edit of a generated JSON still builds fine (CI reads JSON),
 # but the next generation overwrites it. After such an edit, resync this file
@@ -126,6 +158,42 @@ def as_bool(value):
     if isinstance(value, bool):
         return value
     return str(value).strip().lower() in ("true", "1", "yes")
+
+
+def validate_opt_value(value, where):
+    """opt must be a bool or an object over OPT_FIELDS; fail loudly otherwise"""
+    if isinstance(value, bool):
+        return
+    if isinstance(value, dict):
+        unknown = sorted(set(value) - set(OPT_FIELDS))
+        if unknown:
+            sys.exit(f"{where}: opt uses unknown subkey(s) {unknown}; valid subkeys: {OPT_FIELDS}")
+        return
+    sys.exit(f"{where}: opt must be a boolean or an object, got {type(value).__name__}: {value!r}")
+
+
+def opt_config(layers):
+    """Effective opt value from layer dicts (later wins, objects deep-merge)."""
+    cur = {}
+    for layer in layers:
+        if not layer or "opt" not in layer:
+            continue
+        value = layer["opt"]
+        if isinstance(value, bool):
+            cur = {f: value for f in OPT_FIELDS}
+        elif isinstance(value, dict):
+            for key in OPT_FIELDS:
+                if key in value:
+                    cur[key] = as_bool(value[key])
+        else:
+            validate_opt_value(value, "opt")  # exits with a message
+    for f in OPT_FIELDS:
+        cur.setdefault(f, True)
+    if all(cur.values()):
+        return True
+    if not any(cur.values()):
+        return False
+    return {f: cur[f] for f in OPT_FIELDS}
 
 
 def kmi_key(android_version, kernel_version):
@@ -161,11 +229,24 @@ def build_devices_data(root):
     max_bl = max(bl_counts.values())
     bl_profiles = {}
     blacklist_profiles = {}
-    for string, count in bl_counts.most_common():
+    # Deterministic order (count desc, then the string itself) so that the
+    # profile that keeps a contested base name does not depend on the order
+    # configs happen to be scanned in.
+    for string, count in sorted(bl_counts.items(), key=lambda kv: (-kv[1], kv[0])):
         if count < 2:
             continue
         socs = {c["soc"] for _, c in configs if c["blacklist_modules"] == string}
-        name = blacklist_profile_name(count, max_bl, socs)
+        base_name = blacklist_profile_name(count, max_bl, socs)
+        # Base names are NOT guaranteed unique: every list tied for the
+        # highest count derives "common", and distinct lists used by the
+        # same SoC set derive the same SoC-based name. Suffix collisions
+        # ("common-2", "canoe-2", ...) instead of overwriting, so every
+        # list stays reachable under its own profile name.
+        name = base_name
+        suffix = 2
+        while name in blacklist_profiles:
+            name = f"{base_name}-{suffix}"
+            suffix += 1
         bl_profiles[string] = name
         blacklist_profiles[name] = string
 
@@ -241,13 +322,39 @@ def build_devices_data(root):
             entry["overrides"] = overrides
         devices.append(entry)
 
-    return {
+    data = {
         "defaults": defaults,
         "kmi_defaults": kmi_defaults,
         "branch_defaults": branch_defaults,
         "blacklist_profiles": blacklist_profiles,
         "devices": devices,
     }
+
+    # Round-trip guard: --import must be lossless for blacklist_modules.
+    # The layering above can in principle point a device at the wrong
+    # profile (e.g. a losing name collision), which would silently
+    # regenerate that device with another list's modules. Resolve every
+    # device through render_config here and fail BEFORE devices.yml is
+    # written if any device would come back with a different list.
+    # Keyed by the full identity tuple: model alone is not unique (the
+    # same model can appear in several OS dirs with different lists).
+    originals = {tuple(c[f] for f in IDENTITY_FIELDS): c["blacklist_modules"]
+                 for _, c in configs}
+    mismatches = []
+    for entry in devices:
+        expected = originals[tuple(entry[f] for f in IDENTITY_FIELDS)]
+        try:
+            resolved = render_config(entry, data)["blacklist_modules"]
+        except KeyError as exc:
+            resolved = f"<missing blacklist profile: {exc}>"
+        if resolved != expected:
+            mismatches.append(
+                f"{entry['os_version']}/{entry['model']}: expected {expected!r}, "
+                f"import would resolve to {resolved!r}")
+    if mismatches:
+        sys.exit("--import would be lossy for blacklist_modules; "
+                 "refusing to overwrite devices.yml:\n  " + "\n  ".join(mismatches))
+    return data
 
 
 def dump_devices_yml(root, data):
@@ -257,13 +364,17 @@ def dump_devices_yml(root, data):
 
 
 def render_config(entry, data):
-    merged = dict(data.get("defaults") or {})
-    merged.update((data.get("kmi_defaults") or {}).get(
+    layers = [data.get("defaults") or {}]
+    layers.append((data.get("kmi_defaults") or {}).get(
         kmi_key(entry["android_version"], entry["kernel_version"]), {}))
-    merged.update((data.get("branch_defaults") or {}).get(s(entry["branch"]), {}))
+    layers.append((data.get("branch_defaults") or {}).get(s(entry["branch"]), {}))
+    layers.append(entry.get("overrides") or {})
+    merged = dict(layers[0])
+    for layer in layers[1:]:
+        merged.update(layer)
     if entry.get("blacklist_profile"):
         merged["blacklist_profile"] = entry["blacklist_profile"]
-    merged.update(entry.get("overrides") or {})
+    opt_value = opt_config(layers)
 
     profiles = data.get("blacklist_profiles") or {}
     cfg = {}
@@ -272,6 +383,8 @@ def render_config(entry, data):
             cfg[field] = s(entry[field])
         elif field == "blacklist_modules":
             cfg[field] = merged.get("blacklist_modules") or profiles[merged.get("blacklist_profile", "common")]
+        elif field == "opt":
+            cfg[field] = opt_value
         elif field in BOOL_FIELDS:
             cfg[field] = as_bool(merged[field])
         else:
@@ -325,6 +438,9 @@ def main():
     if unknown:
         sys.exit(f"devices.yml uses field(s) not in SCHEMA: {sorted(unknown)}; "
                  "add them to SCHEMA in this script first")
+    for layer in layers:
+        if "opt" in layer:
+            validate_opt_value(layer["opt"], "devices.yml")
     for entry in data.get("devices", []):
         available = set(data.get("defaults") or {})
         available |= set((data.get("kmi_defaults") or {}).get(
