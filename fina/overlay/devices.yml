@@ -5,7 +5,6 @@ keep_kernels: ['6.12', '6.18']
 defaults:
   fina_bbr3: false
   bore: false
-  sultan_rcu_kernfs: false
   fgetpriority: false
   net_extra: false
   vpnhide: false
@@ -26,11 +25,24 @@ devices:
   kernel_version: '6.12'
   os_version: A16
   overrides:
-    opt: false              # cos-badgeall 에서 부팅 확인된 구성과 동일하게 끔
+    # Sultan 패치 중 BORE 와 겹치지 않는 두 가지만 켠다.
+    # schedutil 은 6.12.69 에 맞지 않고, fair 는 BORE 와 같은 파일을 고친다.
+    opt:
+      lib: false
+      vm: false
+      net: false
+      fs: false
+      cpufreq: false
+      misc: false
+      silence: false
+      schedutil: false
+      fair: false
+      force_schedutil: false
+      rcu_unbound: true
+      kernfs_stackbuf: true
     bbr3: false             # 원본 BBRv3 대신 아래 fina_bbr3 사용
     fina_bbr3: true
     bore: true
-    sultan_rcu_kernfs: true # opt 묶음 중 BORE 와 겹치지 않는 두 가지만
     fgetpriority: true
     net_extra: true
     vpnhide: true

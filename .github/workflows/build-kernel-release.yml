@@ -1282,6 +1282,8 @@ jobs:
       # Hard-gate releases on its presence, as before: never publish a
       # release without the matching manager.
       - name: Verify KSU manager APK downloaded
+        # FinaSU 는 바로 아래 단계에서 받는다
+        if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type != 'FINASU' }}
         run: |
           if ! find ./downloaded-artifacts -maxdepth 1 -name '*.apk' -print -quit | grep -q .; then
             echo "::error::No KSU manager APK in downloaded artifacts (prepare_ksu_manager failed?); refusing to publish a release without the matching manager"

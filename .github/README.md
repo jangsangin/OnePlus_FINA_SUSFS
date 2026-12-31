@@ -24,7 +24,7 @@ Actions → **Build and Release OnePlus Kernels** → Run workflow → **Use wor
 
 - 원본 기능 그대로: SUSFS, BBG, Droidspaces, NTSync, ADIOS, SDP 900mA, USB-ADB gate, TTL, IP set, Unicode fix, config.gz 위장
 - cos-badgeall 에서 가져온 것: FinaSU, BORE, BBRv3(6.12), fgetpriority, VPN Hide, USB Arsenal, Re-Kernel, ASB wakeup blocker, exec gate, 네트워크 확장, AutoFDO, clang r584948, 순정 빌드 시각/uname
-- 원본 `opt` 묶음은 꺼짐. 그중 Sultan RCU / kernfs 최적화만 따로 적용 (schedutil 은 6.12.69 에 맞지 않고, fair 는 BORE 와 겹침)
+- 원본 최적화(`opt`)는 Sultan RCU / kernfs 두 가지만 켬 (schedutil 은 6.12.69 에 맞지 않고, fair 는 BORE 와 겹침)
 
 켜고 끄기: `fina/overlay/devices.yml` 수정 → `python3 fina/prune.py` → 커밋.
 

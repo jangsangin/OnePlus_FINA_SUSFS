@@ -65,7 +65,6 @@ SCHEMA = {
     # FINA (cos-badgeall 에서 가져온 기능, fina/README.md)
     "fina_bbr3": {"type": "bool"},
     "bore": {"type": "bool"},
-    "sultan_rcu_kernfs": {"type": "bool"},
     "fgetpriority": {"type": "bool"},
     "net_extra": {"type": "bool"},
     "vpnhide": {"type": "bool"},

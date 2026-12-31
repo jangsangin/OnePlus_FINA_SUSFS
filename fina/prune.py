@@ -27,6 +27,7 @@ def main():
     mine = {(d["model"], d["os_version"]) for d in ov["devices"]}
 
     data["defaults"].update(ov["defaults"])
+    data["defaults"] = {k: v for k, v in data["defaults"].items() if k in gd.SCHEMA or k == "blacklist_profile"}
     data["devices"] = [d for d in data["devices"]
                        if str(d["kernel_version"]) in keep and (d["model"], d["os_version"]) not in mine]
     data["devices"] += ov["devices"]

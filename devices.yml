@@ -51,7 +51,6 @@ defaults:
   blacklist_profile: common
   fina_bbr3: false
   bore: false
-  sultan_rcu_kernfs: false
   fgetpriority: false
   net_extra: false
   vpnhide: false
@@ -163,11 +162,22 @@ devices:
   kernel_version: '6.12'
   os_version: A16
   overrides:
-    opt: false
+    opt:
+      lib: false
+      vm: false
+      net: false
+      fs: false
+      cpufreq: false
+      misc: false
+      silence: false
+      schedutil: false
+      fair: false
+      force_schedutil: false
+      rcu_unbound: true
+      kernfs_stackbuf: true
     bbr3: false
     fina_bbr3: true
     bore: true
-    sultan_rcu_kernfs: true
     fgetpriority: true
     net_extra: true
     vpnhide: true
