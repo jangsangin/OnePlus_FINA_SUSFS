@@ -92,23 +92,6 @@ rekernel() {
   note "Re-Kernel 내장: $(git -C "$src" rev-parse --short=12 HEAD)"
 }
 
-usb_arsenal() {
-  local src="$TMP/usb-arsenal" p a=0 b=0 c=""
-  [ "$KERNEL_VER" = 6.12 ] || { warn_skip "USB Arsenal" "$KERNEL_VER 패치 없음"; return 0; }
-  fetch_ref https://github.com/ravindu644/USB-Arsenal "${OP_USB_ARSENAL_COMMIT:-refs/heads/main}" "$src" \
-    || { warn_skip "USB Arsenal" "소스를 받지 못함"; return 0; }
-  cd "$COMMON_KERNEL_FOLDER"
-  for p in "$src/kernel-patches/$KERNEL_VER"/*.patch; do
-    [ -f "$p" ] || continue
-    if patch -p1 --forward --dry-run -f < "$p" >/dev/null 2>&1; then
-      patch -p1 --forward --no-backup-if-mismatch -f < "$p" >/dev/null; a=$((a+1))
-    elif python3 -I "$VENDOR/krilikd/usb_arsenal_already_present.py" "$p"; then b=$((b+1))
-    else c="$c $(basename "$p")"; fi
-  done
-  [ -z "$c" ] || warn_skip "USB Arsenal 일부" "$c"
-  note "USB Arsenal: 적용 $a, 이미 있음 $b"
-}
-
 vpnhide() {
   # SUSFS 등 fs/ net/ 을 고치는 패치가 모두 끝난 뒤에 실행해야 한다
   local want="${OP_VPNHIDE_COMMIT:-}" src="$TMP/vpnhide" out="$AUDIT/vpnhide-review" res mode
@@ -200,7 +183,6 @@ run OP_FGETPRIORITY fgetpriority
 run OP_NET_EXTRA    net_extra
 run OP_AWL          awl
 run OP_REKERNEL     rekernel
-run OP_USB_ARSENAL  usb_arsenal
 run OP_VPNHIDE      vpnhide
 run OP_EXEC_GATE    exec_gate
 run OP_BORE         bore

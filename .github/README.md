@@ -22,8 +22,8 @@ Actions → **Build and Release OnePlus Kernels** → Run workflow → **Use wor
 
 ## 6.12.69 기능
 
-- 원본 기능 그대로: SUSFS, BBG, Droidspaces, NTSync, ADIOS, SDP 900mA, USB-ADB gate, TTL, IP set, Unicode fix, config.gz 위장
-- cos-badgeall 에서 가져온 것: FinaSU, BORE, BBRv3(6.12), fgetpriority, VPN Hide, USB Arsenal, Re-Kernel, ASB wakeup blocker, exec gate, 네트워크 확장, AutoFDO, clang r584948, 순정 빌드 시각/uname
+- 원본 기능 그대로: SUSFS, BBG, Droidspaces, NTSync, ADIOS, USB Arsenal, SDP 900mA, USB-ADB gate, TTL, IP set, Unicode fix, config.gz 위장
+- cos-badgeall 에서 가져온 것: FinaSU, BORE, BBRv3(6.12), fgetpriority, VPN Hide, Re-Kernel, ASB wakeup blocker, exec gate, 네트워크 확장, AutoFDO, clang r584948, 순정 빌드 시각/uname
 - 원본 최적화(`opt`)는 Sultan RCU / kernfs 두 가지만 켬 (schedutil 은 6.12.69 에 맞지 않고, fair 는 BORE 와 겹침)
 
 켜고 끄기: `fina/overlay/devices.yml` 수정 → `python3 fina/prune.py` → 커밋.
@@ -40,6 +40,8 @@ Actions → **Build and Release OnePlus Kernels** → Run workflow → **Use wor
 3. 확인 후 `git push origin fina`
 
 `fina` 브랜치에서는 Sync fork 를 누르지 마세요. 지운 기기 파일 때문에 충돌이 납니다. 2번 스크립트가 이 충돌을 자동으로 정리합니다.
+
+Wild 패치 모음은 `fina/kernel_patches.ref` 의 커밋으로 고정되어 있고, 위 스크립트가 원본을 합칠 때 함께 갱신합니다.
 
 ## 폴더
 

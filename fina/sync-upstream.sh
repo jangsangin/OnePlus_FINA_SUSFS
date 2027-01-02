@@ -19,11 +19,12 @@ tmp="$(mktemp)"; git show "$SRC:devices.yml" > "$tmp"
 left="$(git diff --name-only --diff-filter=U | grep -vE '^(configs/|manifests/|devices\.yml$|\.github/canary-models\.txt$)' || true)"
 if [ -n "$left" ]; then
   echo "직접 고쳐야 하는 충돌:"; echo "$left" | sed 's/^/  /'
-  echo "고친 뒤: python3 fina/prune.py && git add -A && git commit"
+  echo "고친 뒤: python3 fina/prune.py && bash fina/update-patches-ref.sh && git add -A && git commit"
   echo "취소하려면: git merge --abort"
   exit 1
 fi
 python3 fina/prune.py --upstream-devices "$tmp"; rm -f "$tmp"
+bash fina/update-patches-ref.sh && git add fina/kernel_patches.ref
 git add -A "${DATA[@]}"
 python3 scripts/generate_devices.py --check
 git commit -q -m "Merge upstream main into fina"

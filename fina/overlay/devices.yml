@@ -8,7 +8,6 @@ defaults:
   fgetpriority: false
   net_extra: false
   vpnhide: false
-  usb_arsenal: false
   rekernel: false
   awl: false
   exec_gate: false
@@ -46,7 +45,6 @@ devices:
     fgetpriority: true
     net_extra: true
     vpnhide: true
-    usb_arsenal: true
     rekernel: true
     awl: true
     exec_gate: true
